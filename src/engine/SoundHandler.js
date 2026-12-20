@@ -1,9 +1,10 @@
 import { GLOBAL_VOLUME } from '../constants/sounds.js';
 
-//[FIXED] using https://stackoverflow.com/questions/36803176/how-to-prevent-the-play-request-was-interrupted-by-a-call-to-pause-error TODO: Proabably there is a race condition between play() and pause() giving error 'The play() request was interrupted by a call to pause()' in the consol.
+const voiceCache = new Map();
 
 export const playSound = (sound, volume = GLOBAL_VOLUME) => {
-	sound.volume = volume;
+	if (!sound) return;
+	sound.volume = Math.max(0, Math.min(1, volume));
 	if (
 		!sound.paused &&
 		sound.currentTime > 0 &&
@@ -11,13 +12,35 @@ export const playSound = (sound, volume = GLOBAL_VOLUME) => {
 		sound.readyState > sound.HAVE_CURRENT_DATA
 	) {
 		sound.currentTime = 0;
-		sound.play();
-	} else {
-		sound.play();
+	}
+	const promise = sound.play();
+	if (promise && typeof promise.catch === 'function') {
+		promise.catch(() => {});
 	}
 };
 
 export const stopSound = (sound) => {
+	if (!sound) return;
 	sound.pause();
 	sound.currentTime = 0;
+};
+
+const getVoiceAudio = (key) => {
+	if (!voiceCache.has(key)) {
+		const audio = new Audio(`./public/sounds/voices/${key}.mp3`);
+		audio.preload = 'auto';
+		voiceCache.set(key, audio);
+	}
+	return voiceCache.get(key);
+};
+
+export const preloadFighterVoices = (fighterId) => {
+	const base = fighterId.toLowerCase();
+	['special1', 'special2', 'ko', 'victory'].forEach((clip) => {
+		getVoiceAudio(`${base}_${clip}`);
+	});
+};
+
+export const playVoice = (key, volume = 0.95) => {
+	playSound(getVoiceAudio(key), volume);
 };

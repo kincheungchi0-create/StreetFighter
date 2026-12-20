@@ -1,12 +1,12 @@
 import { SCENE_WIDTH } from '../constants/stage.js';
 import { LOGO_FLASH_DELAY } from '../constants/battle.js';
-import { BattleScene } from './BattleScene.js';
+import { SelectScene } from './SelectScene.js';
 
 export class StartScene {
 	image = document.getElementById('Controls');
 	logoImg = document.getElementById('Logo');
 
-	text = 'CLICK ANYWHERE TO START';
+	text = 'CLICK ANYWHERE OR PRESS SPACE TO START';
 	repeatTime = 3;
 	position = 10;
 	logoFlash = false;
@@ -16,14 +16,25 @@ export class StartScene {
 	sceneEnded = false;
 
 	endStartScene = () => {
-		this.changeScene(BattleScene);
+		if (this.sceneEnded) return;
+		this.sceneEnded = true;
+		this.changeScene(SelectScene);
 		window.removeEventListener('click', this.endStartScene);
+		window.removeEventListener('keydown', this.handleKeyDown);
+	};
+
+	handleKeyDown = (event) => {
+		if (['Space', 'Enter', 'NumpadEnter'].includes(event.code)) {
+			event.preventDefault();
+			this.endStartScene();
+		}
 	};
 
 	constructor(changeScene) {
 		this.changeScene = changeScene;
 		window.removeEventListener('click', this.endStartScene);
 		window.addEventListener('click', this.endStartScene);
+		window.addEventListener('keydown', this.handleKeyDown);
 	}
 
 	updateLogo = (time) => {

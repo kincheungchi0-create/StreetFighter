@@ -1,4 +1,5 @@
 import { FighterId } from '../constants/fighter.js';
+import { matchConfig } from './matchConfig.js';
 import { createDefaultFighterState } from './fighterState.js';
 
 export var gameState = {
@@ -10,9 +11,6 @@ export var gameState = {
 
 export const resetGameState = () => {
 	gameState = {
-		fighters: [
-			createDefaultFighterState(FighterId.RYU),
-			createDefaultFighterState(FighterId.KEN),
-		],
+		fighters: matchConfig.fighters.map((id) => createDefaultFighterState(id)),
 	};
 };

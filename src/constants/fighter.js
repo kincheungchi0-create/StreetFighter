@@ -70,6 +70,9 @@ export const FighterState = {
 	SPECIAL_1_LIGHT: 'special1Light',
 	SPECIAL_1_MEDIUM: 'special1Medium',
 	SPECIAL_1_HEAVY: 'special1Heavy',
+	SPECIAL_2_LIGHT: 'special2Light',
+	SPECIAL_2_MEDIUM: 'special2Medium',
+	SPECIAL_2_HEAVY: 'special2Heavy',
 	VICTORY: 'victory',
 	KO: 'ko',
 };
@@ -84,6 +87,10 @@ export const FrameDelay = {
 export const FighterId = {
 	KEN: 'Ken',
 	RYU: 'Ryu',
+	KAZE: 'Kaze',
+	MEI: 'Mei',
+	TITAN: 'Titan',
+	ASHURA: 'Ashura',
 };
 
 export const PushBox = {
@@ -205,6 +212,9 @@ export const FighterHurtStates = [
 	FighterState.SPECIAL_1_LIGHT,
 	FighterState.SPECIAL_1_MEDIUM,
 	FighterState.SPECIAL_1_HEAVY,
+	FighterState.SPECIAL_2_LIGHT,
+	FighterState.SPECIAL_2_MEDIUM,
+	FighterState.SPECIAL_2_HEAVY,
 	FighterState.CROUCH,
 	FighterState.CROUCH_UP,
 	FighterState.CROUCH_DOWN,

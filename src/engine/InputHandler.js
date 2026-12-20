@@ -21,6 +21,52 @@ const gamepadThumbstickAxes = [
 
 const heldKeys = new Set();
 const pressedKeys = new Set();
+
+// ---- CPU / virtual controls -------------------------------------------
+// When a player is CPU controlled, all input queries for that player read
+// from these virtual sets (written by CpuController) instead of hardware.
+const cpuControlled = [false, false];
+let virtualHeld = [new Set(), new Set()];
+const virtualPressed = [new Set(), new Set()];
+const virtualPressedControlHistory = [new Set(), new Set()];
+
+export const setCpuControlled = (id, value) => {
+	cpuControlled[id] = value;
+	virtualHeld[id] = new Set();
+	virtualPressed[id].clear();
+	virtualPressedControlHistory[id].clear();
+};
+
+export const isCpuControlled = (id) => cpuControlled[id];
+
+export const setVirtualControls = (id, controlSet) => {
+	for (const code of virtualHeld[id]) {
+		if (controlSet.has(code)) continue;
+		virtualPressed[id].delete(code);
+		virtualPressedControlHistory[id].delete(code);
+	}
+	virtualHeld[id] = new Set(controlSet);
+};
+
+const isVirtualPressed = (id, code, forControlHistory) => {
+	const pressed = forControlHistory
+		? virtualPressedControlHistory[id]
+		: virtualPressed[id];
+	if (virtualHeld[id].has(code) && !pressed.has(code)) {
+		pressed.add(code);
+		return true;
+	}
+	return false;
+};
+
+// A single human playing against the CPU may use either keyboard layout.
+const keyboardMapsFor = (id) =>
+	cpuControlled[1 - id] && !cpuControlled[id]
+		? [controls[id].keyboard, controls[1 - id].keyboard]
+		: [controls[id].keyboard];
+
+const isKeyboardHeld = (id, code) =>
+	keyboardMapsFor(id).some((keyboard) => heldKeys.has(keyboard[code]));
 const pressedKeysControlHistory = [new Set(), new Set()];
 const mappedKeys = controls
 	.map(({ keyboard }) => Object.values(keyboard))
@@ -46,15 +92,18 @@ const isPressed = (code) => {
 };
 
 const isPressedControlHistory = (id, code) => {
-	const controlKeyId = controls[id].keyboard[code];
 	const controlButtonId = controls[id].gamepad[code];
+	for (const keyboard of keyboardMapsFor(id)) {
+		const controlKeyId = keyboard[code];
+		if (
+			heldKeys.has(controlKeyId) &&
+			!pressedKeysControlHistory[id].has(controlKeyId)
+		) {
+			pressedKeysControlHistory[id].add(controlKeyId);
+			return true;
+		}
+	}
 	if (
-		heldKeys.has(controlKeyId) &&
-		!pressedKeysControlHistory[id].has(controlKeyId)
-	) {
-		pressedKeysControlHistory[id].add(controlKeyId);
-		return true;
-	} else if (
 		heldGamepadButtons[id].has(controlButtonId) &&
 		!pressedKeysControlHistory[id].has(controlButtonId)
 	) {
@@ -77,9 +126,8 @@ const handleKeyUp = (event) => {
 	if (heldKeys.has(event.code)) {
 		heldKeys.delete(event.code);
 		pressedKeys.delete(event.code);
-		if (Object.values(controls[0].keyboard).includes(event.code))
-			pressedKeysControlHistory[0].delete(event.code);
-		else pressedKeysControlHistory[1].delete(event.code);
+		pressedKeysControlHistory[0].delete(event.code);
+		pressedKeysControlHistory[1].delete(event.code);
 	}
 };
 
@@ -137,36 +185,40 @@ export const registerGamepadEvents = () => {
 };
 
 export const isLeft = (id) => {
+	if (cpuControlled[id]) return virtualHeld[id].has(Control.LEFT);
 	if (gamepadThumbstickAxes[id].x < -1 * CONTROLLER_DEADZONE) return true;
 	return (
-		heldKeys.has(controls[id].keyboard[Control.LEFT]) ||
+		isKeyboardHeld(id, Control.LEFT) ||
 		heldGamepadButtons[id].has(controls[id].gamepad[Control.LEFT])
 	);
 };
 
 export const isUp = (id) => {
+	if (cpuControlled[id]) return virtualHeld[id].has(Control.UP);
 	if (gamepadThumbstickAxes[id].y < -1 * CONTROLLER_DEADZONE) return true;
 
 	return (
-		heldKeys.has(controls[id].keyboard[Control.UP]) ||
+		isKeyboardHeld(id, Control.UP) ||
 		heldGamepadButtons[id].has(controls[id].gamepad[Control.UP])
 	);
 };
 
 export const isRight = (id) => {
+	if (cpuControlled[id]) return virtualHeld[id].has(Control.RIGHT);
 	if (gamepadThumbstickAxes[id].x > CONTROLLER_DEADZONE) return true;
 
 	return (
-		heldKeys.has(controls[id].keyboard[Control.RIGHT]) ||
+		isKeyboardHeld(id, Control.RIGHT) ||
 		heldGamepadButtons[id].has(controls[id].gamepad[Control.RIGHT])
 	);
 };
 
 export const isDown = (id) => {
+	if (cpuControlled[id]) return virtualHeld[id].has(Control.DOWN);
 	if (gamepadThumbstickAxes[id].y > CONTROLLER_DEADZONE) return true;
 
 	return (
-		heldKeys.has(controls[id].keyboard[Control.DOWN]) ||
+		isKeyboardHeld(id, Control.DOWN) ||
 		heldGamepadButtons[id].has(controls[id].gamepad[Control.DOWN])
 	);
 };
@@ -183,11 +235,12 @@ export const isIdle = (id) =>
 	isUp(id) || isDown(id) || isLeft(id) || isRight(id);
 
 export const isKeyPressed = (id, code, forControlHistory) => {
+	if (cpuControlled[id]) return isVirtualPressed(id, code, forControlHistory);
 	if (forControlHistory) return isPressedControlHistory(id, code);
 
 	return (
 		isButtonPressed(id, controls[id].gamepad[code]) ||
-		isPressed(controls[id].keyboard[code])
+		keyboardMapsFor(id).some((keyboard) => isPressed(keyboard[code]))
 	);
 };
 

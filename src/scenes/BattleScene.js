@@ -23,9 +23,20 @@ import {
 import { Fireball } from '../entitites/fighters/special/Fireball.js';
 import { FpsCounter } from '../entitites/overlays/FpsCounter.js';
 import { StatusBar } from '../entitites/overlays/StatusBar.js';
-import { KenStage } from '../entitites/stage/KenStage.js';
+import { pickRandomStage } from '../entitites/stage/CustomStages.js';
 import { gameState, resetGameState } from '../states/gameState.js';
 import { StartScene } from './StartScene.js';
+import { SelectScene } from './SelectScene.js';
+import { getRosterEntry, Roster } from '../config/roster.js';
+import {
+	GameMode,
+	GameModeLabel,
+	isCpuPlayer,
+	matchConfig,
+} from '../states/matchConfig.js';
+import { CpuController } from '../engine/CpuController.js';
+import { setCpuControlled } from '../engine/InputHandler.js';
+import { playVoice, preloadFighterVoices } from '../engine/SoundHandler.js';
 
 export class BattleScene {
 	image = document.getElementById('Winner');
@@ -36,29 +47,50 @@ export class BattleScene {
 	hurtTimer = 0;
 	battleEnded = false;
 	winnerId = undefined;
+	cpuControllers = [];
+	leaving = false;
+	timers = [];
 
 	constructor(changeScene) {
 		this.changeScene = changeScene;
-		this.stage = new KenStage();
+		const chosenStage = pickRandomStage();
+		this.stageName = chosenStage.name;
+		this.stage = new chosenStage.StageClass();
 		this.entities = new EntityList();
+		resetGameState();
+		gameState.fighters.forEach(({ id }) => preloadFighterVoices(id));
 		this.overlays = [
 			new StatusBar(this.fighters, this.onTimeEnd),
 			new FpsCounter(),
 		];
-		resetGameState();
 		this.startRound();
+		playVoice('announcer_fight', 0.9);
+		window.addEventListener('keydown', this.handleKeyDown);
 	}
 
-	getFighterClass = (id) => {
-		switch (id) {
-			case FighterId.KEN:
-				return Ken;
-			case FighterId.RYU:
-				return Ryu;
-			default:
-				return new Error('Invalid Fighter Id');
-		}
+	schedule = (fn, delayMs) => {
+		const id = setTimeout(fn, delayMs);
+		this.timers.push(id);
+		return id;
 	};
+
+	handleKeyDown = (event) => {
+		if (event.code !== 'Escape') return;
+		this.leaveTo(SelectScene);
+	};
+
+	leaveTo = (SceneClass) => {
+		if (this.leaving) return;
+		this.leaving = true;
+		this.timers.forEach((id) => clearTimeout(id));
+		this.timers = [];
+		window.removeEventListener('keydown', this.handleKeyDown);
+		setCpuControlled(0, false);
+		setCpuControlled(1, false);
+		this.changeScene(SceneClass);
+	};
+
+	getFighterClass = (id) => getRosterEntry(id).FighterClass;
 
 	getFighterEntitiy = (id, index) => {
 		const FighterClass = this.getFighterClass(id);
@@ -103,8 +135,17 @@ export class BattleScene {
 		this.FighterDrawOrder = [opponentId, playerId];
 		gameState.fighters[playerId].score += FighterAttackBaseData[strength].score;
 
-		gameState.fighters[opponentId].hitPoints -=
-			FighterAttackBaseData[strength].damage;
+		const attacker = this.fighters[playerId];
+		const defender = this.fighters[opponentId];
+		let damage = FighterAttackBaseData[strength].damage;
+		if (attacker?.getDamageMultiplier) {
+			damage = Math.round(damage * attacker.getDamageMultiplier());
+		}
+		if (defender?.getDefenseMultiplier) {
+			damage = Math.round(damage * defender.getDefenseMultiplier());
+		}
+
+		gameState.fighters[opponentId].hitPoints -= damage;
 
 		const HitSplashClass = this.getHitSplashClass(strength);
 
@@ -134,19 +175,61 @@ export class BattleScene {
 		);
 
 		this.shadows = this.fighters.map((fighter) => new Shadow(fighter));
+
+		this.cpuControllers = this.fighters.map((fighter, index) => {
+			const cpu = isCpuPlayer(index);
+			setCpuControlled(index, cpu);
+			return cpu ? new CpuController(fighter) : undefined;
+		});
+	};
+
+	updateCpuControllers = (time) => {
+		this.cpuControllers.forEach((controller) => controller?.update(time));
+	};
+
+	playEndVoices = (winnerIndex) => {
+		const loserIndex = 1 - winnerIndex;
+		const winnerKey = gameState.fighters[winnerIndex]?.id?.toLowerCase();
+		const loserKey = gameState.fighters[loserIndex]?.id?.toLowerCase();
+		playVoice('announcer_ko', 0.95);
+		if (loserKey) this.schedule(() => playVoice(`${loserKey}_ko`, 0.9), 850);
+		if (winnerKey) this.schedule(() => playVoice(`${winnerKey}_victory`, 0.95), 2200);
 	};
 
 	goToStartScene = () => {
-		setTimeout(() => {
-			this.changeScene(StartScene);
+		this.schedule(() => {
+			if (matchConfig.mode === GameMode.CVC) {
+				// Attract mode: keep CPU battles going with random fighters & a fresh random stage.
+				const first = Roster[Math.floor(Math.random() * Roster.length)];
+				const others = Roster.filter((entry) => entry !== first);
+				const second = others[Math.floor(Math.random() * others.length)];
+				matchConfig.fighters = [first.id, second.id];
+				this.leaveTo(BattleScene);
+			} else this.leaveTo(SelectScene);
 		}, 6000);
 	};
 
 	drawWinnerText = (context, id) => {
-		context.drawImage(this.image, 0, 11 * id, 70, 9, 120, 60, 140, 30);
+		const winnerFighterId = gameState.fighters[id]?.id;
+		if (winnerFighterId === FighterId.RYU || winnerFighterId === FighterId.KEN) {
+			const row = winnerFighterId === FighterId.RYU ? 0 : 1;
+			context.drawImage(this.image, 0, 11 * row, 70, 9, 120, 60, 140, 30);
+			return;
+		}
+		const name = getRosterEntry(winnerFighterId).name;
+		const text = `${name} WINS`;
+		context.font = 'bold 20px Arial';
+		context.textAlign = 'center';
+		context.fillStyle = '#002888';
+		context.fillText(text, SCENE_WIDTH / 2 + 2, 84);
+		context.fillStyle = '#f8a820';
+		context.fillText(text, SCENE_WIDTH / 2, 82);
+		context.textAlign = 'left';
 	};
 
 	onTimeEnd = (time) => {
+		if (this.battleEnded) return;
+		this.battleEnded = true;
 		if (gameState.fighters[0].hitPoints >= gameState.fighters[1].hitPoints) {
 			this.fighters[0].victory = true;
 			this.fighters[1].changeState(FighterState.KO, time);
@@ -156,6 +239,7 @@ export class BattleScene {
 			this.fighters[0].changeState(FighterState.KO, time);
 			this.winnerId = 1;
 		}
+		this.playEndVoices(this.winnerId);
 		this.goToStartScene();
 	};
 
@@ -169,12 +253,15 @@ export class BattleScene {
 				this.fighters[index].opponent.victory = true;
 				this.winnerId = 1 - index;
 				this.battleEnded = true;
+				this.playEndVoices(this.winnerId);
 				this.goToStartScene();
 			}
 		});
 	};
 
 	update = (time) => {
+		if (this.leaving) return;
+		this.updateCpuControllers(time);
 		this.updateFighters(time);
 		this.updateShadows(time);
 		this.stage.update(time);
@@ -199,6 +286,18 @@ export class BattleScene {
 		if (this.winnerId !== undefined) {
 			this.drawWinnerText(context, this.winnerId);
 		}
+		this.drawModeLabel(context);
+	}
+
+	drawModeLabel(context) {
+		const text = `${this.stageName}  |  ${GameModeLabel[matchConfig.mode]}  |  ESC: MENU`;
+		context.font = '7px Arial';
+		context.textAlign = 'center';
+		context.fillStyle = 'rgba(0, 0, 0, 0.7)';
+		context.fillText(text, 192, 219);
+		context.fillStyle = '#f8f8f8';
+		context.fillText(text, 191, 218);
+		context.textAlign = 'left';
 	}
 
 	draw = (context) => {

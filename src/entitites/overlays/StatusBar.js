@@ -13,6 +13,7 @@ import { FighterId } from '../../constants/fighter.js';
 import { FPS } from '../../constants/game.js';
 import { gameState } from '../../states/gameState.js';
 import { drawFrame } from '../../utils/context.js';
+import { getRosterEntry } from '../../config/roster.js';
 
 // [FIXED] Was not /100 in Critical Health Constant TODO : KO flashing even at full HP
 
@@ -208,8 +209,27 @@ export class StatusBar {
 	}
 
 	drawNames(context) {
-		this.drawFrame(context, this.nameTags[0], 32, 33);
-		this.drawFrame(context, this.nameTags[1], 322, 33);
+		this.drawName(context, 0, 32, 33);
+		this.drawName(context, 1, 322, 33);
+	}
+
+	drawName(context, index, x, y) {
+		if (this.frames.has(this.nameTags[index])) {
+			this.drawFrame(context, this.nameTags[index], x, y);
+			return;
+		}
+		// Fighters without a HUD name tag graphic get a text tag.
+		const name = getRosterEntry(gameState.fighters[index].id).name;
+		const anchorX = index === 1 ? 350 : x;
+		context.font = 'bold 9px Arial';
+		context.textAlign = index === 1 ? 'right' : 'left';
+		context.textBaseline = 'top';
+		context.fillStyle = '#000';
+		context.fillText(name, anchorX + 1, y);
+		context.fillStyle = '#f8a800';
+		context.fillText(name, anchorX, y - 1);
+		context.textAlign = 'left';
+		context.textBaseline = 'alphabetic';
 	}
 
 	updateTime(time) {

@@ -12,6 +12,7 @@ import { soundHadoukenId } from '../../constants/sounds.js';
 import { playSound } from '../../engine/SoundHandler.js';
 import { Fighter } from './Fighter.js';
 import { Fireball } from './special/Fireball.js';
+import { attachShoryuken } from './shoryuken.js';
 
 export class Ryu extends Fighter {
 	image = document.getElementById('RyuImage');
@@ -1371,6 +1372,7 @@ export class Ryu extends Fighter {
 			FighterState.SPECIAL_1_MEDIUM,
 			FighterState.SPECIAL_1_HEAVY,
 		];
+		attachShoryuken(this, { voiceKey: 'ryu', flame: false });
 	}
 
 	handleHadoukenInit = () => {

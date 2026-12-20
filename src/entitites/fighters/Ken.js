@@ -13,6 +13,7 @@ import { ControlHistory } from '../../engine/ControlHistory.js';
 import { playSound } from '../../engine/SoundHandler.js';
 import { Fighter } from './Fighter.js';
 import { Fireball } from './special/Fireball.js';
+import { attachShoryuken } from './shoryuken.js';
 
 export class Ken extends Fighter {
 	image = document.getElementById('KenImage');
@@ -1391,6 +1392,7 @@ export class Ken extends Fighter {
 			FighterState.SPECIAL_1_MEDIUM,
 			FighterState.SPECIAL_1_HEAVY,
 		];
+		attachShoryuken(this, { voiceKey: 'ken', flame: true });
 	}
 
 	handleHadoukenInit = () => {
